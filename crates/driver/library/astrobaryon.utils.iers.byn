@@ -75,7 +75,8 @@ class IERS_A(Struct):
     def read(file: str) -> Raises[IERS_A, OSError | ValueError]:
         """The table in the `finals2000A` file at `file`, as USNO publishes it. Raises
         `OSError` if it cannot be read, and `ValueError` for a line that is not in the format,
-        or for a file with no days or with days that are not consecutive."""
+        or for a file with no days, with days that are not consecutive, or with a day number that
+        is not finite or is too large to date."""
         table = IERS_A([], [], [], [], "", "", file.copy(), "error")
         with open(file) as source:
             for line in source:
@@ -177,7 +178,14 @@ def _read_line(table: InOut[IERS_A], line: str) -> Raises[None, ValueError]:
     ut1_a = _column(line, 59, 68)
     if pm_flag == "" or ut1_a == "":
         return None
-    mjd = float(_column(line, 8, 15))
+    mjd_text = _column(line, 8, 15)
+    mjd = float(mjd_text)
+    # A NaN, an infinity or a number past 2^52 is not a day: its date cannot be written, so the
+    # line is refused here, not later in `last_date`.
+    if not abs(mjd) < 4503599627370496.0:
+        raise ValueError(
+            f"{table.data_path}: MJD {mjd_text} is not a finite day number below 2^52"
+        )
     if len(table.mjd) > 0 and mjd != table.mjd[len(table.mjd) - 1] + 1.0:
         last = table.mjd[len(table.mjd) - 1]
         raise ValueError(f"{table.data_path}: the day after MJD {last} is MJD {mjd}")

@@ -192,6 +192,37 @@ def main():
     );
 }
 
+/// A `finals2000A` line whose MJD is `nan` or `1e20` raises `ValueError` when it is read, instead
+/// of a later panic in `last_date`, since no date can be written for such a day.
+#[test]
+fn a_finals_file_with_an_extreme_mjd_raises() {
+    let program = r#"from astrobaryon.utils.iers import IERS_A
+
+
+def main():
+    for path in ["extreme.all", "nan.all"]:
+        try:
+            table = IERS_A.read(path)
+            print(table.last_date())
+        except ValueError as error:
+            print(error.message)
+"#;
+    let day = "  0.100000          0.200000            I0.3000000\n";
+    let extreme = format!("        1e20    I{day}");
+    let not_a_number = format!("        nan     I{day}");
+    let printed = run(
+        "iers-extreme-mjd",
+        program,
+        &[("extreme.all", extreme), ("nan.all", not_a_number)],
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        "extreme.all: MJD 1e20 is not a finite day number below 2^52\n\
+         nan.all: MJD nan is not a finite day number below 2^52\n"
+    );
+}
+
 /// The first example of the reference page, `docs/reference/earth-orientation.md`, prints what
 /// the page says, which is what `AstroPy` prints for the same steps.
 #[test]
