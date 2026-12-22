@@ -67,7 +67,7 @@ impl<'db> Body<'db> {
         let clauses: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
         for clause in clauses {
             let element = match self.tree.child(clause, Role::Iterator) {
-                Some(iterator) => self.iteration(iterator),
+                Some(iterator) => self.iteration(iterator, None),
                 None => self.lowerer.unknown(),
             };
             if let Some(target) = self.tree.child(clause, Role::Target) {
@@ -81,14 +81,18 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The type of each element a `for` loop over `iterator` sees.
-    pub(super) fn iteration(&mut self, iterator: NodeId) -> Type<'db> {
+    /// The type of each element a loop over `iterator` sees. `statement` is the `for` statement
+    /// whose header `iterator` is, and `None` for a comprehension's clause or any other walk.
+    /// Only the header's own iterator may take the statement: a comprehension inside it walks
+    /// its own iterators with `None`, so a class with `__next__` there is refused (roadmap
+    /// 1.9.2083).
+    pub(super) fn iteration(&mut self, iterator: NodeId, statement: Option<NodeId>) -> Type<'db> {
         let view = self.dict_iteration(iterator);
         let view = view.or_else(|| self.rows_iteration(iterator));
         if let Some(element) = view.or_else(|| self.grouping_iteration(iterator)) {
             return element;
         }
-        if let Some(element) = self.builtin_iteration(iterator) {
+        if let Some(element) = self.builtin_iteration(iterator, statement) {
             if let Some(function) = self.tree.child(iterator, Role::Function) {
                 let arguments = self.arguments(iterator);
                 self.record_builtin(iterator, function, &arguments, element);
@@ -98,10 +102,8 @@ impl<'db> Body<'db> {
         let ty = self.expression(iterator, None);
         // A loop needs a value to walk (roadmap 1.9.152).
         if self.maybe_none(iterator, ty) {
-            self.iterating = None;
             return self.lowerer.unknown();
         }
-        let statement = self.iterating.take();
         if let Some(element) = self.user_iteration(iterator, ty, statement) {
             return element;
         }

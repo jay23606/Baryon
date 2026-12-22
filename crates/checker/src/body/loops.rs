@@ -45,12 +45,10 @@ impl<'db> Body<'db> {
     /// module).
     pub(super) fn for_statement(&mut self, statement: NodeId) {
         let iterator = self.tree.child(statement, Role::Iterator);
-        self.iterating = Some(statement);
         let element = match iterator {
-            Some(iterator) => self.iteration(iterator),
+            Some(iterator) => self.iteration(iterator, Some(statement)),
             None => self.lowerer.unknown(),
         };
-        self.iterating = None;
         let lines = iterator.is_some_and(|iterator| self.file_loop(statement, iterator));
         // A row of a frame is a new struct on each pass, so the loop variable owns it too, as
         // it owns each value a class's `__next__` returns (decision 0053).
@@ -146,7 +144,7 @@ impl<'db> Body<'db> {
         };
         let iterator = self.tree.child(clause, Role::Iterator);
         let element = match iterator {
-            Some(iterator) => self.iteration(iterator),
+            Some(iterator) => self.iteration(iterator, None),
             None => self.lowerer.unknown(),
         };
         if let Some(iterator) = iterator.filter(|&iterator| self.is_prange(iterator)) {

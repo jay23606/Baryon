@@ -186,9 +186,15 @@ impl<'db> Body<'db> {
         matches!(ty.kind(self.db), TypeKind::Primitive(primitive) if numbers::is_number(*primitive))
     }
 
-    /// The element type of a `for` loop over `range`, `prange`, `simd(range(...))`, `enumerate`,
-    /// `zip` or `reversed`, or `None` when the iterator is not a call to one of them.
-    pub(super) fn builtin_iteration(&mut self, iterator: NodeId) -> Option<Type<'db>> {
+    /// The element type of a loop over `range`, `prange`, `simd(range(...))`, `enumerate`,
+    /// `zip` or `reversed`, or `None` when the iterator is not a call to one of them. `statement`
+    /// is the `for` statement the iterator heads, or `None` (see [`Body::iteration`]); it passes
+    /// on to the sequences `enumerate`, `zip` and `reversed` walk.
+    pub(super) fn builtin_iteration(
+        &mut self,
+        iterator: NodeId,
+        statement: Option<NodeId>,
+    ) -> Option<Type<'db>> {
         if self.tree.kind(iterator) != SyntaxKind::Call {
             return None;
         }
@@ -243,7 +249,7 @@ impl<'db> Body<'db> {
                 };
                 if let Some(range) = range {
                     // The inner `range` call is recorded too, for lowering to read its bounds.
-                    let element = self.builtin_iteration(range)?;
+                    let element = self.builtin_iteration(range, statement)?;
                     if let Some(function) = self.tree.child(range, Role::Function) {
                         let inner = self.arguments(range);
                         self.record_builtin(range, function, &inner, element);
@@ -266,13 +272,13 @@ impl<'db> Body<'db> {
             }
             "enumerate" => {
                 let element = match arguments.positional.first() {
-                    Some(&sequence) => self.iteration(sequence),
+                    Some(&sequence) => self.iteration(sequence, statement),
                     None => self.lowerer.unknown(),
                 };
                 self.enumerate_start(iterator, &arguments, int);
                 Some(Type::new(self.db, TypeKind::Tuple(vec![int, element])))
             }
-            "reversed" => Some(self.reversed(iterator, &arguments)),
+            "reversed" => Some(self.reversed(iterator, &arguments, statement)),
             "zip" => {
                 if let Some(refused) = self.zip_refused(iterator, &arguments) {
                     return Some(refused);
@@ -280,7 +286,7 @@ impl<'db> Body<'db> {
                 let elements = arguments
                     .positional
                     .iter()
-                    .map(|&sequence| self.iteration(sequence))
+                    .map(|&sequence| self.iteration(sequence, statement))
                     .collect();
                 Some(Type::new(self.db, TypeKind::Tuple(elements)))
             }
@@ -339,8 +345,13 @@ impl<'db> Body<'db> {
     /// The element type of `reversed(sequence)` at `iterator`: the sequence's own element,
     /// from the last to the first. Like Python, it reverses a sequence whose length is known,
     /// such as a list, an array or a `range`, and not `enumerate` or `zip`, which only count
-    /// forward.
-    fn reversed(&mut self, iterator: NodeId, arguments: &Arguments) -> Type<'db> {
+    /// forward. `statement` is passed on to the sequence (see [`Body::iteration`]).
+    fn reversed(
+        &mut self,
+        iterator: NodeId,
+        arguments: &Arguments,
+        statement: Option<NodeId>,
+    ) -> Type<'db> {
         for &(_, value) in &arguments.keywords {
             self.expression(value, None);
         }
@@ -355,7 +366,7 @@ impl<'db> Body<'db> {
                 None,
             );
         };
-        let element = self.iteration(*sequence);
+        let element = self.iteration(*sequence, statement);
         if !arguments.keywords.is_empty() {
             return self.lowerer.error(
                 iterator,

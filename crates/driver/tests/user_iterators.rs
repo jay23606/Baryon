@@ -127,3 +127,61 @@ error: `__next__` can fail with `Broken`, which is not handled here
    = note: catch it with `try:` and `except Broken:`, or let it pass on by declaring `-> Raises[None, Broken]`"
     );
 }
+
+/// A comprehension over an iterator class is refused the same way inside a `for` header, and
+/// inside the `enumerate`, `zip` or `reversed` around it: the header's own statement is not
+/// handed to the comprehension's clause (roadmap 1.9.2083).
+#[test]
+fn comprehension_over_user_iterator_in_loop_header_is_refused() {
+    let program = r"
+class Countdown(Struct):
+    left: int
+
+    def __next__(self: InOut[Self]) -> Raises[int, StopIteration]:
+        if self.left == 0:
+            raise StopIteration()
+        self.left -= 1
+        return self.left
+
+
+def main():
+    for x in [y for y in Countdown(3)]:
+        print(x)
+    for x in enumerate([y for y in Countdown(3)]):
+        print(x)
+    for x in zip([y for y in Countdown(3)]):
+        print(x)
+    for x in reversed([y for y in Countdown(3)]):
+        print(x)
+";
+    assert_eq!(
+        check_one(program),
+        r"error: a comprehension over a class with `__next__` or `__iter__` is not built yet
+  --> main.byn:12:26
+   |
+12 |     for x in [y for y in Countdown(3)]:
+   |                          ^^^^^^^^^^^^ not built yet
+   = note: write a `for` statement that appends to a list (decision 0053)
+
+error: a comprehension over a class with `__next__` or `__iter__` is not built yet
+  --> main.byn:14:36
+   |
+14 |     for x in enumerate([y for y in Countdown(3)]):
+   |                                    ^^^^^^^^^^^^ not built yet
+   = note: write a `for` statement that appends to a list (decision 0053)
+
+error: a comprehension over a class with `__next__` or `__iter__` is not built yet
+  --> main.byn:16:30
+   |
+16 |     for x in zip([y for y in Countdown(3)]):
+   |                              ^^^^^^^^^^^^ not built yet
+   = note: write a `for` statement that appends to a list (decision 0053)
+
+error: a comprehension over a class with `__next__` or `__iter__` is not built yet
+  --> main.byn:18:35
+   |
+18 |     for x in reversed([y for y in Countdown(3)]):
+   |                                   ^^^^^^^^^^^^ not built yet
+   = note: write a `for` statement that appends to a list (decision 0053)"
+    );
+}

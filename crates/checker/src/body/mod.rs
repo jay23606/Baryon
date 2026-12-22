@@ -204,7 +204,6 @@ pub(crate) fn check<'db>(
         block_ends: Vec::new(),
         unsafe_blocks: 0,
         with_ends: BTreeSet::new(),
-        iterating: None,
         user_loops: BTreeSet::new(),
         fetch_errors: BTreeMap::new(),
         raising: None,
@@ -338,10 +337,6 @@ struct Body<'db> {
     /// variable is recorded as moved there when the block ends, and a later read is reported
     /// as a read after the block (the `managers` module).
     with_ends: BTreeSet<NodeId>,
-    /// The `for` statement whose iterator is being checked, while it is, so a loop over a
-    /// class with `__next__` or `__iter__` can record its calls there (the `user_iterators`
-    /// module). `None` in a comprehension and everywhere else.
-    iterating: Option<NodeId>,
     /// The `for` statements over a class with `__next__` or `__iter__`, whose loop variable
     /// owns each value (the `user_iterators` module).
     user_loops: BTreeSet<NodeId>,
