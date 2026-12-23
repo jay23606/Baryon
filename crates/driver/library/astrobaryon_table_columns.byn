@@ -39,6 +39,22 @@ class TableColumns(Struct):
     """The table's notes, AstroPy's `meta`: mappings, each of one name or more."""
 
 
+def _mark_quantity(header: InOut[TableColumns], name: str, stored: YamlNode) -> None:
+    """Gives the column `name` the unit of the quantity `stored`, when its `datatype` gave it none.
+    AstroPy 8.0.3 leaves a dimensionless quantity's unit out of `datatype` and writes it only here,
+    as `unit: !astropy.units.Unit {unit: ''}`, so the column reads as a quantity with no unit."""
+    found = stored.find("unit")
+    if found < 0 or stored.items[found].kind != MAPPING:
+        return
+    text = stored.items[found].find("unit")
+    if text < 0:
+        return
+    for index in range(len(header.names)):
+        if header.names[index] == name and not header.marked[index]:
+            header.marked[index] = True
+            header.units[index] = stored.items[found].items[text].text.copy()
+
+
 def _mark_parts(header: InOut[TableColumns], objects: YamlNode) -> None:
     """Fills in `header.whole` from `objects`, the header's `__serialized_columns__`: how AstroPy
     stored each column that is more than numbers or text. A quantity or an angle in one column is
@@ -55,6 +71,8 @@ def _mark_parts(header: InOut[TableColumns], objects: YamlNode) -> None:
             header.placed.append(objects.items[at].copied())
             header.placed.append(stored.copied())
         if len(columns) <= 1 and kind in ["Quantity", "Angle", "Longitude", "Latitude", "Distance"]:
+            if kind == "Quantity":
+                _mark_quantity(header, name, stored)
             continue
         for index in range(len(header.names)):
             if header.names[index] in columns or header.names[index] == name:

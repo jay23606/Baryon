@@ -277,6 +277,11 @@ the file cannot be read, and `ValueError` when it does not fit the struct.
   written out and its keys are fields. A column's name may be any text, such as one the program's
   user typed.
 - **The file's unit is converted to the field's**, by the number AstroPy's `to` multiplies by.
+- **A dimensionless quantity is a column of floats with the unit `''`.** AstroPy 8.0.3 leaves that
+  unit out of the `datatype` lines and writes it only under `meta` as `__serialized_columns__`, and
+  Baryon writes it in `datatype` as `unit: ''`. `Table.read` reads either as a
+  `Quantity[u.dimensionless_unscaled]` field, and `Table.info` names that field the same way, where
+  it gave `f64` before. A whole-number column with the unit `''` stays a plain number.
 - **`format=`** is `"ascii.ecsv"` or `"ecsv"`, `"fits"` or `"votable"`. It may be left out when the
   path ends in `.ecsv`, in `.fits`, `.fit` or `.fts`, or in `.vot` or `.votable`, in small letters or
   capitals.

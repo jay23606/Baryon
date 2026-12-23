@@ -150,6 +150,11 @@ def _field_type(file: TableColumns, at: int, missing: int) -> str:
         kind = "str"
     else:
         return ""
+    if file.marked[at] and file.units[at] == "" and kind.startswith("f"):
+        # A float with an empty unit is a dimensionless quantity, which AstroPy and Baryon write so.
+        if kind == "f32":
+            return "Quantity[f32, u.dimensionless_unscaled]"
+        return "Quantity[u.dimensionless_unscaled]"
     if file.marked[at] and file.units[at] != "":
         if kind == "bool" or kind == "str":
             return ""

@@ -490,3 +490,81 @@ fn the_struct_info_writes_reads_the_file() -> io::Result<()> {
     );
     Ok(())
 }
+
+/// Reads three quantities of an ECSV file as `AstroPy` 8.0.3 writes it, and prints what
+/// `Table.info` names the first one's field. The dimensionless one has no unit in `datatype`, only
+/// in `__serialized_columns__`.
+const DIMENSIONLESS: &str = r#"
+from astrobaryon import units as u
+from astrobaryon.table import Table
+
+
+class AstroDim(Struct):
+    d: Quantity[u.dimensionless_unscaled]
+    p: Quantity[u.percent]
+    m: Quantity[u.mag]
+
+
+def show(name: str, values: Array[f64, 1]) -> None:
+    print(name, " ".join([f"{value}" for value in values]))
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    rows: DataFrame[AstroDim] = Table.read("astro.ecsv")
+    show("d", rows.d.value)
+    show("p", rows.p.value)
+    show("m", rows.m.value)
+    info = Table.info("astro.ecsv")
+    print(info.fields[0])
+"#;
+
+/// The file `AstroPy` 8.0.3 writes with `QTable.write(..., format="ascii.ecsv")` for the table of
+/// `DIMENSIONLESS`.
+const DIMENSIONLESS_FILE: &str = r#"# %ECSV 1.0
+# ---
+# datatype:
+# - {name: d, datatype: float64}
+# - {name: p, unit: '%', datatype: float64}
+# - {name: m, unit: mag, datatype: float64}
+# meta: !!omap
+# - __serialized_columns__:
+#     d:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: ''}
+#       value: !astropy.table.SerializedColumn {name: d}
+#     m:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: mag}
+#       value: !astropy.table.SerializedColumn {name: m}
+#     p:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: '%'}
+#       value: !astropy.table.SerializedColumn {name: p}
+# schema: astropy-2.0
+d p m
+1.0 10.0 1.0
+2.0 20.0 2.0
+"#;
+
+/// A dimensionless quantity that `AstroPy` 8.0.3 writes with its unit only in
+/// `__serialized_columns__` reads as a quantity with no unit, and `Table.info` names its field
+/// `Quantity[u.dimensionless_unscaled]`.
+#[test]
+fn table_read_reads_astropy_dimensionless_serialized_quantity() -> io::Result<()> {
+    let directory = package(
+        "tables-dimensionless",
+        &[
+            ("main.byn", DIMENSIONLESS),
+            ("astro.ecsv", DIMENSIONLESS_FILE),
+        ],
+    )?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).current_dir(&directory).output()?;
+    assert_eq!(stderr(&run), "");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "d 1.0 2.0\np 10.0 20.0\nm 1.0 2.0\nQuantity[u.dimensionless_unscaled]\n"
+    );
+    Ok(())
+}
