@@ -118,7 +118,14 @@ impl<'db> Builder<'db> {
     ) {
         let text_method = match (method, arguments.len()) {
             // `text[i]` is a new `str` already, so `text[i].copy()` is that one, not a second.
+            // A subscript that runs code, `xs.pop()[1:3]`, was computed early, in source order
+            // (see `evaluation_order`), so it is moved from its temporary: lowering it again
+            // would run its call a second time.
             ("copy", 1) if self.is_text_subscript(arguments[0]) => {
+                let subscript = self.ty(arguments[0]);
+                if self.write_early(&place, subscript, arguments[0]) {
+                    return;
+                }
                 return self.text_subscript(place, arguments[0]);
             }
             ("copy", 1) => return self.joined(place, arguments, node),

@@ -477,3 +477,30 @@ caught value -1.0
 ";
     prints("view_store_order", VIEWS, expected).unwrap();
 }
+
+/// A copy of a text's subscript, `xs.pop()[1:3].copy()`, runs the call that makes the text once,
+/// as Python does: the subscript is computed early with the call's other arguments, and the copy
+/// moves that text rather than lowering the subscript again. A default that is not used is
+/// freed, and a `pop` that ran twice would have moved `name` twice (the issue's `d.get` case).
+const TEXT_COPIES: &str = "\
+def noisy(s: str) -> str:
+    print(\"default\", s)
+    return s
+
+
+def main():
+    xs = [\"one\", \"two\", \"three\"]
+    print(xs.pop()[1:3].copy(), len(xs))
+    d = {\"a\": \"alpha\"}
+    print(d.pop(\"k\", noisy(\"other\"))[1:3].copy())
+    name = \"name_\" + \"heap_payload\"
+    print(d.get(\"z\", name)[1:3].copy())
+";
+
+#[test]
+fn a_copy_of_a_text_subscript_runs_its_call_once() {
+    assert_eq!(
+        run_checked("text_copy_order", TEXT_COPIES).unwrap(),
+        "hr 2\ndefault other\nth\nam\n"
+    );
+}
